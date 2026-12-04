@@ -1,10 +1,16 @@
-.PHONY: help install test lint format run up up-build down build logs logs-api ps shell clean db-upgrade db-downgrade db-current db-history db-migration db-psql frontend-install frontend-dev frontend-lint frontend-format frontend-check frontend-test frontend-test-e2e frontend-build check-all
+.PHONY: help install test lint format run up up-build down build logs logs-api ps shell clean db-upgrade db-downgrade db-current db-history db-migration db-psql frontend-install frontend-dev frontend-lint frontend-format frontend-check frontend-test frontend-test-e2e frontend-build e2e check-all
 
 POETRY := poetry -C backend
 PYTEST := $(POETRY) run pytest
 RUFF := $(POETRY) run ruff
 UVICORN := $(POETRY) run uvicorn
 NPM := npm --prefix frontend
+
+# Stack isolada para o E2E: projeto Compose, portas e banco proprios,
+# sem tocar nos dados de desenvolvimento.
+E2E_API_PORT := 8001
+E2E_FRONTEND_PORT := 5174
+E2E_COMPOSE := API_PORT=$(E2E_API_PORT) FRONTEND_PORT=$(E2E_FRONTEND_PORT) docker compose -p lab-e2e
 
 help:
 	@echo "Comandos disponiveis:"
@@ -34,7 +40,8 @@ help:
 	@echo "  make frontend-format   - formata o frontend com Biome"
 	@echo "  make frontend-check    - lint + formatacao (Biome, sem alterar arquivos)"
 	@echo "  make frontend-test     - executa os testes do frontend (Vitest)"
-	@echo "  make frontend-test-e2e - executa os testes E2E (Playwright)"
+	@echo "  make frontend-test-e2e - executa o Playwright contra uma stack ja no ar (E2E_BASE_URL)"
+	@echo "  make e2e               - sobe stack isolada, migra, roda o E2E e derruba tudo"
 	@echo "  make frontend-build    - gera o build de producao do frontend"
 	@echo "  make check-all         - valida backend e frontend"
 
@@ -120,7 +127,13 @@ frontend-test:
 frontend-test-e2e:
 	$(NPM) run test:e2e
 
+e2e:
+	$(E2E_COMPOSE) up -d --build --wait
+	$(E2E_COMPOSE) exec -T api alembic upgrade head
+	E2E_BASE_URL=http://localhost:$(E2E_FRONTEND_PORT) $(NPM) run test:e2e; \
+	status=$$?; $(E2E_COMPOSE) down -v; exit $$status
+
 frontend-build:
 	$(NPM) run build
 
-check-all: lint test frontend-check frontend-test frontend-build frontend-test-e2e
+check-all: lint test frontend-check frontend-test frontend-build e2e
