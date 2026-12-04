@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ItemForm } from "../../src/components/ItemForm";
@@ -26,7 +26,21 @@ describe("ItemForm", () => {
       name: "Notebook",
       description: "14 polegadas",
     });
-    expect(screen.getByLabelText("Nome")).toHaveValue("");
+    await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveValue(""));
+  });
+
+  it("mostra o erro de onAdd e mantém os campos preenchidos", async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn().mockRejectedValue(new Error("API fora do ar"));
+    render(<ItemForm onAdd={onAdd} />);
+
+    await user.type(screen.getByLabelText("Nome"), "Notebook");
+    await user.click(screen.getByRole("button", { name: "Adicionar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "API fora do ar",
+    );
+    expect(screen.getByLabelText("Nome")).toHaveValue("Notebook");
   });
 
   it("mostra erro e não chama onAdd com nome vazio", async () => {
